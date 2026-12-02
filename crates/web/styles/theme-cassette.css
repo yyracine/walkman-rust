@@ -1,0 +1,294 @@
+/* Design A — « Cassette Deck » : fond chaud très sombre, laiton, monospace,
+   rack à bobines animées, albums en boîtiers cassette, VU-mètres, scanlines. */
+
+[data-theme="cassette"] {
+  --bg: #0e0c0a;
+  --bg-2: #17140f;
+  --panel: #17140f;
+  --panel-2: #221c14;
+  --line: #2e2518;
+  --text: #efe6d8;
+  --muted: #8c6a3f;
+  --accent: #e0a94a;
+  --accent-contrast: #16100a;
+  --radius: 3px;
+  --rail: 312px;
+  --grid-min: 196px;
+  --font-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+
+/* grain + scanlines */
+[data-theme="cassette"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.022) 0px,
+    rgba(255, 255, 255, 0.022) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: overlay;
+  opacity: 0.7;
+}
+
+[data-theme="cassette"] .brand-name {
+  letter-spacing: 0.3em;
+  font-size: 12px;
+}
+
+[data-theme="cassette"] .nav-btn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+[data-theme="cassette"] .nav-btn.is-active {
+  background: linear-gradient(90deg, rgba(224, 169, 74, 0.16), transparent 70%);
+  border-color: #46361f;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+[data-theme="cassette"] .topbar {
+  border-bottom: 1px solid #3a2e1d;
+}
+
+[data-theme="cassette"] .search input {
+  background: #120f0b;
+  border-color: #3a2e1d;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+[data-theme="cassette"] .theme-btn {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  border-radius: 3px;
+}
+
+[data-theme="cassette"] .section-head h2 {
+  font-family: var(--font-mono);
+  letter-spacing: 0.26em;
+  font-size: 12px;
+  color: #cdbb9c;
+}
+
+[data-theme="cassette"] .section-head h2::before {
+  content: "▌";
+  color: var(--accent);
+  margin-right: 6px;
+}
+
+/* albums en boîtiers cassette */
+[data-theme="cassette"] .album-card {
+  background: #14110c;
+  border: 1px solid #352a1b;
+  border-radius: 3px;
+  padding: 8px 8px 0;
+  gap: 0;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.4);
+  transition: border-color 0.16s, transform 0.16s;
+}
+
+[data-theme="cassette"] .album-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+[data-theme="cassette"] .album-art {
+  border-radius: 2px;
+  filter: sepia(0.22) saturate(1.02);
+}
+
+[data-theme="cassette"] .album-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 240, 210, 0.06),
+    transparent 40%,
+    rgba(0, 0, 0, 0.35)
+  );
+  pointer-events: none;
+}
+
+[data-theme="cassette"] .album-play {
+  border-radius: 2px;
+  font-family: var(--font-mono);
+}
+
+[data-theme="cassette"] .album-meta {
+  padding: 9px 2px 10px;
+  border-top: 1px dashed #3b2f1e;
+  margin-top: 8px;
+}
+
+[data-theme="cassette"] .album-title {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  color: #f1e7d5;
+}
+
+[data-theme="cassette"] .album-artist {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* rack à bobines */
+[data-theme="cassette"] .deck {
+  border: 1px solid #3a2e1d;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1b1710, #120f0a);
+  padding: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.06), 0 12px 26px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="cassette"] .deck-body {
+  position: relative;
+  height: 92px;
+  border-radius: 3px;
+  background: #0a0806;
+  border: 1px solid #2c2317;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  overflow: hidden;
+}
+
+[data-theme="cassette"] .reel {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: radial-gradient(circle, #1a140c 0 32%, #0c0906 33% 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  box-shadow: 0 0 14px rgba(224, 169, 74, 0.12);
+}
+
+[data-theme="cassette"] .reel::before,
+[data-theme="cassette"] .reel::after {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 44%;
+  background: rgba(224, 169, 74, 0.55);
+}
+
+[data-theme="cassette"] .reel::after {
+  transform: rotate(60deg);
+}
+
+[data-theme="cassette"] .reel-hub {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+[data-theme="cassette"] .deck.is-playing .reel {
+  animation: cassette-spin 3.4s linear infinite;
+}
+
+@keyframes cassette-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-theme="cassette"] .tape-window {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 46px;
+  height: 5px;
+  background: #241c11;
+  border-radius: 2px;
+}
+
+[data-theme="cassette"] .deck-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  min-height: 32px;
+}
+
+[data-theme="cassette"] .deck-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-theme="cassette"] .deck-artist {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-theme="cassette"] .counter {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #2c2317;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent);
+  letter-spacing: 0.16em;
+  text-align: right;
+}
+
+/* transport hi-fi */
+[data-theme="cassette"] .player {
+  background: linear-gradient(180deg, #1b1610, #100d09);
+  border-top: 1px solid #4a3a22;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.07);
+}
+
+[data-theme="cassette"] .play-btn {
+  border-radius: 3px;
+  background: linear-gradient(180deg, #e8b45c, #c08c34);
+  box-shadow: 0 2px 0 #8a6423, inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #1a1207;
+}
+
+[data-theme="cassette"] .player-title {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 12px;
+}
+
+[data-theme="cassette"] .player-sub {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10px;
+}
+
+[data-theme="cassette"] .queue-head h3,
+[data-theme="cassette"] .setting label {
+  letter-spacing: 0.2em;
+}

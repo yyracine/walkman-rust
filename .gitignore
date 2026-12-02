@@ -1,0 +1,9 @@
+/target
+/src-tauri/target
+/data
+/crates/web/pkg
+/dist
+/.freebuff
+*.tmp
+/src-tauri/build.log
+/src-tauri/gen

@@ -1,0 +1,37 @@
+[package]
+name = "walkman-web"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "walkman-web"
+path = "src/main.rs"
+
+[dependencies]
+walkman-shared.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+yew = { version = "0.21", features = ["csr"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+gloo-net = { version = "0.6", features = ["http", "json"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Window",
+  "Document",
+  "Element",
+  "HtmlElement",
+  "HtmlAudioElement",
+  "HtmlMediaElement",
+  "HtmlInputElement",
+  "HtmlSelectElement",
+  "MouseEvent",
+  "InputEvent",
+  "Storage",
+  "Location",
+  "Navigator",
+  "Event",
+  "EventTarget",
+  "console",
+] }

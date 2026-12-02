@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr" data-theme="cassette">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Walkman II</title>
+    <meta name="description" content="Lecteur de musique local, PC et téléphone." />
+    <meta name="theme-color" content="#0e0c0a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/styles/base.css" />
+    <link rel="stylesheet" href="/styles/theme-cassette.css" />
+    <link rel="stylesheet" href="/styles/theme-graphite.css" />
+    <link rel="stylesheet" href="/styles/theme-aurora.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div class="boot">
+        <span class="boot-mark">◉◉</span>
+        <span class="boot-title">WALKMAN II</span>
+        <span class="boot-sub">chargement de la bande…</span>
+      </div>
+    </div>
+    <script type="module">
+      import init from "/pkg/walkman_web.js";
+      init().catch((error) => {
+        console.error(error);
+        const app = document.getElementById("app");
+        if (app) {
+          app.innerHTML = `<pre class="boot-error">${String(error)}</pre>`;
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,212 @@
+/* Design B — « Graphite » : dense, sobre, lime, trois colonnes, badges de
+   format, barre de lecture fine. Pensé pour les grosses bibliothèques. */
+
+[data-theme="graphite"] {
+  --bg: #0b0d10;
+  --bg-2: #0e1116;
+  --panel: #121620;
+  --panel-2: #1a2030;
+  --line: #232b3a;
+  --text: #e6eaf2;
+  --muted: #8792a8;
+  --accent: #c9f45c;
+  --accent-contrast: #10160a;
+  --radius: 10px;
+  --rail: 236px;
+  --grid-min: 152px;
+  --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+[data-theme="graphite"] .app {
+  background: radial-gradient(1200px 600px at 80% -10%, #131a26 0%, var(--bg) 55%);
+}
+
+[data-theme="graphite"] .rail {
+  background: #0d1015;
+  gap: 20px;
+  padding: 18px 12px;
+}
+
+[data-theme="graphite"] .brand-name {
+  letter-spacing: -0.01em;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+[data-theme="graphite"] .brand-mark {
+  color: var(--accent);
+}
+
+[data-theme="graphite"] .nav-btn {
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 9px 11px;
+}
+
+[data-theme="graphite"] .nav-btn.is-active {
+  background: var(--panel-2);
+  border-color: transparent;
+  color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+[data-theme="graphite"] .topbar {
+  background: rgba(11, 13, 16, 0.85);
+  border-bottom-color: #1a2030;
+}
+
+[data-theme="graphite"] .search input {
+  background: #121620;
+  border-color: #232b3a;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+[data-theme="graphite"] .theme-btn,
+[data-theme="graphite"] .theme-card {
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+[data-theme="graphite"] .section-head h2 {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  font-weight: 700;
+}
+
+[data-theme="graphite"] .album-grid {
+  gap: 14px;
+}
+
+[data-theme="graphite"] .album-card {
+  background: #10141c;
+  border: 1px solid #1c2431;
+  border-radius: 12px;
+  padding: 9px 9px 11px;
+  gap: 9px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+[data-theme="graphite"] .album-card:hover {
+  background: #141a25;
+  border-color: #2b3648;
+}
+
+[data-theme="graphite"] .album-art {
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+[data-theme="graphite"] .album-play {
+  background: var(--accent);
+  color: #0c1206;
+  width: 34px;
+  height: 34px;
+}
+
+[data-theme="graphite"] .album-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-theme="graphite"] .album-artist {
+  font-size: 11px;
+  color: #7e8aa0;
+}
+
+[data-theme="graphite"] .track-list {
+  border-top: none;
+}
+
+[data-theme="graphite"] .track-row {
+  border-bottom: 1px solid #1a2029;
+  border-radius: 6px;
+}
+
+[data-theme="graphite"] .track-row:hover {
+  background: #121722;
+}
+
+[data-theme="graphite"] .track-row.is-active {
+  color: var(--accent);
+  background: #121a12;
+}
+
+[data-theme="graphite"] .track-format {
+  border-radius: 4px;
+  border-color: #2b3648;
+  color: #93a0b8;
+  font-size: 9px;
+}
+
+[data-theme="graphite"] .artist-row {
+  border-radius: 8px;
+  border-bottom-color: #1a2029;
+}
+
+[data-theme="graphite"] .artist-row:hover {
+  background: #121620;
+  border-color: #232b3a;
+}
+
+[data-theme="graphite"] .player {
+  background: #0e1116;
+  border-top: 1px solid #1a2030;
+  padding: 10px 18px;
+  gap: 14px;
+}
+
+[data-theme="graphite"] .player-art {
+  border-radius: 6px;
+}
+
+[data-theme="graphite"] .play-btn {
+  background: var(--accent);
+  color: #0c1206;
+  width: 40px;
+  height: 40px;
+}
+
+[data-theme="graphite"] .icon-btn.is-on {
+  color: var(--accent);
+  border-color: #2b3648;
+}
+
+[data-theme="graphite"] .queue-panel {
+  background: #0f1319;
+  border-left: 1px solid #1b2330;
+}
+
+[data-theme="graphite"] .queue-row {
+  border-radius: 6px;
+}
+
+[data-theme="graphite"] .queue-row.is-active {
+  border-color: var(--accent);
+  background: #121a12;
+}
+
+[data-theme="graphite"] .playlist-pick,
+[data-theme="graphite"] .setting .row input,
+[data-theme="graphite"] .playlist-create input {
+  border-radius: 8px;
+  background: #121620;
+  border-color: #232b3a;
+}
+
+[data-theme="graphite"] .btn {
+  border-radius: 8px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0c1206;
+}
+
+[data-theme="graphite"] .theme-card.is-active,
+[data-theme="graphite"] .theme-btn.is-active {
+  border-color: var(--accent);
+  background: rgba(201, 244, 92, 0.1);
+}

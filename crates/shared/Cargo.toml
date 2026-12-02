@@ -1,0 +1,7 @@
+[package]
+name = "walkman-shared"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true

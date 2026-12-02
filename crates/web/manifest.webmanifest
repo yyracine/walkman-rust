@@ -1,0 +1,20 @@
+{
+  "name": "Walkman II",
+  "short_name": "Walkman II",
+  "description": "Lecteur de musique local, synchronisé entre le PC et le téléphone.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e0c0a",
+  "theme_color": "#0e0c0a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
