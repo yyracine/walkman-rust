@@ -18,6 +18,8 @@ serde_json.workspace = true
 walkman-shared.workspace = true
 walkman-core.workspace = true
 axum = "0.8"
+axum-server = { version = "0.9", features = ["tls-rustls-ring"] }
+rcgen = { version = "0.14", features = ["x509-parser"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "signal"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tower-http = { version = "0.7", features = ["fs", "cors", "trace"] }

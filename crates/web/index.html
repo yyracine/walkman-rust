@@ -10,7 +10,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="stylesheet" href="/styles/base.css" />
     <link rel="stylesheet" href="/styles/theme-cassette.css" />
     <link rel="stylesheet" href="/styles/theme-graphite.css" />
@@ -24,6 +25,12 @@
         <span class="boot-sub">chargement de la bande…</span>
       </div>
     </div>
+    <script>
+      // Coque hors-ligne : le service worker n'a de sens qu'en HTTPS/localhost.
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      }
+    </script>
     <script type="module">
       import init from "/pkg/walkman_web.js";
       init().catch((error) => {

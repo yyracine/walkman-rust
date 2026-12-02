@@ -1,5 +1,6 @@
 pub mod api;
 pub mod media;
+pub mod tls;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::PathBuf;
@@ -22,6 +23,9 @@ pub struct Options {
     pub port: u16,
     pub lan: bool,
     pub token: Option<String>,
+    pub https: bool,
+    pub cert: Option<PathBuf>,
+    pub key: Option<PathBuf>,
     pub quiet: bool,
 }
 
@@ -119,15 +123,33 @@ pub async fn serve(options: Options) -> anyhow::Result<()> {
     } else {
         IpAddr::V4(Ipv4Addr::LOCALHOST)
     };
-    let listener = tokio::net::TcpListener::bind(SocketAddr::new(ip, options.port)).await?;
+    let addr = SocketAddr::new(ip, options.port);
+    let detected_ip = if options.lan { lan_ip() } else { None };
+    let tls = if options.https {
+        Some(
+            tls::prepare(
+                &options.data_dir,
+                detected_ip,
+                options.cert.as_deref(),
+                options.key.as_deref(),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    let scheme = if tls.is_some() { "https" } else { "http" };
 
     if !options.quiet {
         println!();
         println!("  WALKMAN II · STEREO");
-        println!("  local   http://127.0.0.1:{}", options.port);
+        println!("  local   {scheme}://127.0.0.1:{}", options.port);
+        if let Some(ca) = tls.as_ref().and_then(|setup| setup.ca_path.as_ref()) {
+            println!("  CA      {} (a installer sur le telephone)", ca.display());
+        }
         if let (true, Some(token)) = (options.lan, token.as_deref()) {
-            if let Some(lan) = lan_ip() {
-                let url = format!("http://{lan}:{}/?t={token}", options.port);
+            if let Some(lan) = detected_ip {
+                let url = format!("{scheme}://{lan}:{}/?t={token}", options.port);
                 println!("  reseau  {url}");
                 println!("  token   {token}");
                 if let Ok(code) = qrcode::QrCode::new(url.as_bytes()) {
@@ -145,6 +167,13 @@ pub async fn serve(options: Options) -> anyhow::Result<()> {
         println!();
     }
 
-    axum::serve(listener, app).await?;
+    if let Some(setup) = tls {
+        axum_server::bind_rustls(addr, setup.config)
+            .serve(app.into_make_service())
+            .await?;
+    } else {
+        let listener = tokio::net::TcpListener::bind(addr).await?;
+        axum::serve(listener, app).await?;
+    }
     Ok(())
 }

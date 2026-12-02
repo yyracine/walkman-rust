@@ -20,6 +20,8 @@ depuis Chrome sur un téléphone Android, en Wi-Fi.
 - Mode téléphone : URL LAN protégée par un token, affichée avec un QR code.
 - Mode « Cet appareil » : import des fichiers dans le navigateur (OPFS) pour écouter
   hors-ligne, avec MediaSession (écran verrouillé).
+- PWA installable : manifeste, service worker (coque hors-ligne) et option HTTPS avec
+  autorité locale pour que le téléphone fasse confiance au serveur.
 
 ## Architecture
 
@@ -81,7 +83,8 @@ wasm-bindgen --target web --out-dir crates/web/pkg --out-name walkman_web \
 ```
 
 `index.html` charge `/pkg/walkman_web.js` ; le serveur sert `crates/web` comme racine
-statique par défaut.
+statique par défaut. `sw.js` et `icons/` sont des fichiers statiques servis tels quels.
+Les icônes PWA sont versionnées ; `bun scripts/make-pwa-icons.ts` les régénère.
 
 ## Lancer le serveur
 
@@ -105,6 +108,9 @@ Options :
 | `--port <PORT>` | port d'écoute (défaut : `8765`) |
 | `--lan` | écoute sur `0.0.0.0` et impose un token |
 | `--token <TOKEN>` | token LAN imposé (sinon généré) |
+| `--https` | sert en HTTPS avec une autorité locale générée dans `data/tls/` |
+| `--cert <PEM>` | certificat HTTPS fourni (à utiliser avec `--key`) |
+| `--key <PEM>` | clé privée HTTPS fournie (à utiliser avec `--cert`) |
 
 Ensuite : <http://127.0.0.1:8765>. Les dossiers s'ajoutent depuis l'Accueil, section
 « Dossiers musicaux ».
@@ -125,12 +131,15 @@ Une copie de distribution prête à lancer est conservée dans `dist/desktop/`
 
 ```bash
 cp src-tauri/target/release/walkman-desktop.exe dist/desktop/
-cp crates/web/index.html crates/web/icon.svg crates/web/manifest.webmanifest dist/desktop/web/
-rm -rf dist/desktop/web/pkg dist/desktop/web/styles
-cp -r crates/web/pkg crates/web/styles dist/desktop/web/
+cp crates/web/index.html crates/web/icon.svg crates/web/manifest.webmanifest \
+  crates/web/sw.js dist/desktop/web/
+rm -rf dist/desktop/web/pkg dist/desktop/web/styles dist/desktop/web/icons
+cp -r crates/web/pkg crates/web/styles crates/web/icons dist/desktop/web/
 ```
 
-## Téléphone (Xiaomi / Android) en Wi-Fi
+## Téléphone (Xiaomi / Android)
+
+### 1. Écouter la bibliothèque du PC en Wi-Fi (sans installation)
 
 1. Ajoute tes dossiers musicaux dans l'application sur le PC (ou passe `--music-dir`).
 2. Sur le PC et le téléphone, connecte-toi au **même réseau Wi-Fi**.
@@ -146,27 +155,66 @@ cp -r crates/web/pkg crates/web/styles dist/desktop/web/
    code. Scanne-le avec l'appareil photo du Xiaomi, ou recopie l'URL dans Chrome.
 6. Le token est mémorisé dans un cookie (7 jours) : les visites suivantes peuvent se
    faire sans `?t=`.
-7. Dans Chrome : menu **⋮ → Ajouter à l'écran d'accueil** pour avoir l'icône Walkman II.
-8. Pour la lecture écran verrouillé, laisse Chrome tourner : l'interface publie les
-   métadonnées via MediaSession. Si HyperOS coupe le son en arrière-plan, mets Chrome en
-   **Sans restriction** d'économie de batterie (Paramètres → Applications → Chrome →
-   Économiseur de batterie).
+7. Menu **⋮ → Ajouter à l'écran d'accueil** : simple raccourci (le PC doit rester
+   allumé). En HTTP, Chrome ne propose pas d'installation et le stockage local du
+   téléphone reste indisponible.
+8. Pour la lecture écran verrouillé : MediaSession. Si HyperOS coupe le son en
+   arrière-plan, mets Chrome en **Sans restriction** d'économie de batterie
+   (Paramètres → Applications → Chrome → Économiseur de batterie).
 
-### Ce que le mode PWA fait, et ne fait pas, aujourd'hui
+### 2. Installer la PWA et écouter hors-ligne (HTTPS + autorité locale)
 
-- Ce qui fonctionne en Wi-Fi : toute l'interface, la bibliothèque du PC, la lecture, les
-  playlists, le seek, les trois thèmes. L'icône ajoutée à l'écran d'accueil est un
-  **raccourci** : le PC doit rester allumé et le serveur lancé.
-- Il n'y a **pas encore de service worker** : l'application ne se lance donc pas
-  hors-ligne et Chrome ne la propose pas comme PWA installable.
-- Le mode « Cet appareil » (import OPFS) exige un **contexte sécurisé** (HTTPS ou
-  `localhost`). Il fonctionne depuis `http://127.0.0.1` sur le PC, mais **pas** depuis
-  `http://192.168.x.x` : sur le téléphone en Wi-Fi, l'import ne peut pas s'ouvrir. Pour
-  l'essayer sur le téléphone il faudrait soit servir l'application en HTTPS, soit passer
-  par `adb reverse tcp:8765 tcp:8765` puis ouvrir `http://localhost:8765` sur le
-  téléphone (nécessite les platform-tools Android et le débogage USB).
-- Le mode `--lan` n'est pas chiffré et donne accès à la navigation dans les dossiers du
-  PC via `/api/browse` : à réserver à un réseau de confiance.
+Le service worker et l'import OPFS exigent un **contexte sécurisé**. Le serveur peut se
+mettre en HTTPS avec sa propre autorité : le téléphone l'installe une fois, Chrome devient
+confiant et tout le reste (installation, stockage local) fonctionne.
+
+1. Lance le serveur en HTTPS :
+
+   ```bash
+   cargo run --release -p walkman-server -- --lan --https --music-dir "D:/Musique" --port 8765
+   ```
+
+   Au premier lancement, l'autorité locale est créée dans `data/tls/` (`ca.pem`,
+   `ca-key.pem`) et un certificat serveur est signé pour `localhost` et l'adresse LAN
+   détectée. Le terminal affiche l'URL `https://…`, le chemin de `ca.pem` et le QR code.
+2. Copie `data/tls/ca.pem` sur le téléphone (câble USB, e-mail, Drive…).
+3. Installe l'autorité sur le Xiaomi : Paramètres → Sécurité (ou « Mot de passe et
+   sécurité ») → Chiffrement et identifiants → **Installer un certificat** →
+   **Certificat d'autorité (CA)** → choisir `ca.pem`. Les libellés varient selon
+   HyperOS : cherche « installer un certificat » dans les réglages.
+4. Ouvre `https://192.168.x.x:8765/?t=<token>` (ou scanne le QR code) : le cadenas doit
+   être normal, sans avertissement.
+5. Chrome → menu **⋮ → Installer l'application**. L'icône Walkman II ouvre l'app en
+   plein écran, sans barre d'adresse.
+6. Pour le jogging hors-ligne : Réglages → **Cet appareil** → **Importer mes fichiers**,
+   puis choisis le dossier de musique du téléphone. Les fichiers sont copiés une fois
+   dans le navigateur (sans doublon) ; ensuite l'app démarre sans PC et lit depuis le
+   stockage local, écran verrouillé compris.
+7. Si HyperOS coupe la lecture en arrière-plan, mets Chrome en **Sans restriction**
+   d'économie de batterie.
+
+À savoir :
+
+- Le certificat serveur est régénéré à chaque démarrage, donc un changement d'adresse IP
+  ne demande pas de réinstaller l'autorité. Si tu supprimes `data/tls/`, il faut
+  réinstaller `ca.pem` sur le téléphone.
+- `--cert <PEM> --key <PEM>` remplace l'autorité générée par un certificat existant
+  (mkcert, autorité d'entreprise…).
+- Sans certificat : `adb reverse tcp:8765 tcp:8765` puis `http://localhost:8765` sur le
+  téléphone fonctionne aussi (`localhost` est un contexte sécurisé), mais demande le
+  câble USB et les platform-tools Android.
+- Une autorité installée rend le téléphone confiant pour tout certificat qu'elle signe :
+  à garder sur un appareil personnel.
+
+### Ce qui marche selon le mode
+
+| Mode | Interface + lecture du PC | Installation PWA | Démarrage hors-ligne | Import OPFS |
+| --- | --- | --- | --- | --- |
+| HTTP (`--lan`) | oui | non (raccourci) | non | non |
+| HTTPS (`--lan --https`) | oui | oui | oui | oui |
+
+Le mode `--lan` donne aussi accès à la navigation dans les dossiers du PC via
+`/api/browse`, protégée par le token : à réserver à un réseau de confiance.
 
 ## API
 
@@ -190,18 +238,19 @@ cp -r crates/web/pkg crates/web/styles dist/desktop/web/
 - La lecture dépend des codecs du navigateur ou de WebView2 (MP3, AAC/M4A, WAV, FLAC,
   OGG/Opus selon la plateforme) ; le serveur ne transcode pas.
 - Pas de suite de tests automatisés dans le dépôt.
-- Pas de service worker, donc pas de PWA hors-ligne (voir plus haut).
-- Pas d'application Android native : le téléphone passe par Chrome.
+- Le hors-ligne du téléphone ne couvre que les fichiers importés dans l'application
+  (OPFS) ; en mode serveur, l'audio vient du PC.
+- Pas d'application Android native : le téléphone passe par Chrome et l'installation PWA.
 
 ## Structure du dépôt
 
 ```
 crates/shared/   modèles serde partagés
 crates/core/     scan, tags, pochettes, stockage JSON
-crates/server/   Axum : API, streaming, fichiers statiques
-crates/web/      Yew + WASM (index.html, styles/, pkg/ généré)
+crates/server/   Axum : API, streaming, fichiers statiques, HTTPS local (tls.rs)
+crates/web/      Yew + WASM (index.html, styles/, icons/, sw.js, pkg/ généré)
 src-tauri/       coquille de bureau Tauri 2
-scripts/         génération des WAV d'exemple et de l'icône
+scripts/         WAV d'exemple, icône Windows et icônes PWA
 sample-music/    trois pistes de test générées
 screenshots/     captures des trois thèmes et du sélecteur de dossier
 ```

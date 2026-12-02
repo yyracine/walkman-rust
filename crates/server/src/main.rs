@@ -15,6 +15,9 @@ fn print_help() {
          \x20   --port <PORT>       Port d'écoute (défaut : 8765)\n\
          \x20   --lan               Écoute sur le réseau local + token\n\
          \x20   --token <TOKEN>     Token LAN imposé (sinon généré)\n\
+         \x20   --https             Sert en HTTPS (autorité locale générée)\n\
+         \x20   --cert <PEM>        Certificat HTTPS fourni (avec --key)\n\
+         \x20   --key <PEM>         Clé privée HTTPS fournie (avec --cert)\n\
          \x20   -h, --help          Cette aide"
     );
 }
@@ -33,6 +36,9 @@ async fn main() -> anyhow::Result<()> {
         port: DEFAULT_PORT,
         lan: false,
         token: std::env::var("WALKMAN_TOKEN").ok(),
+        https: false,
+        cert: None,
+        key: None,
         quiet: false,
     };
 
@@ -57,6 +63,9 @@ async fn main() -> anyhow::Result<()> {
             }
             "--lan" => options.lan = true,
             "--token" => options.token = args.next(),
+            "--https" => options.https = true,
+            "--cert" => options.cert = args.next().map(PathBuf::from),
+            "--key" => options.key = args.next().map(PathBuf::from),
             "-h" | "--help" => {
                 print_help();
                 return Ok(());

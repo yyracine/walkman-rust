@@ -84,6 +84,9 @@ fn main() {
                     port,
                     lan: false,
                     token: None,
+                    https: false,
+                    cert: None,
+                    key: None,
                     quiet: true,
                 };
                 match tokio::runtime::Builder::new_multi_thread()
