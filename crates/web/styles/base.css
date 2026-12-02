@@ -1071,6 +1071,12 @@ input[type="range"] {
     grid-column: 1;
   }
 
+  /* Le lecteur passe en troisième ligne : sinon il recouvre la bibliothèque. */
+  .player {
+    grid-row: 3;
+    grid-column: 1;
+  }
+
   .topbar {
     padding: 10px 12px;
     gap: 10px;
@@ -1085,7 +1091,14 @@ input[type="range"] {
   }
 
   .content {
-    padding: 16px 14px calc(var(--player-h) + 40px);
+    padding: 16px 14px calc(18px + env(safe-area-inset-bottom));
+  }
+
+  /* Évite le zoom automatique de Chrome quand un champ prend le focus.
+     `html[data-theme]` passe devant les règles de thème, chargées après. */
+  html[data-theme] .search input,
+  html[data-theme] .playlist-create input {
+    font-size: 16px;
   }
 
   .album-grid {
