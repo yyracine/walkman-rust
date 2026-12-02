@@ -28,7 +28,19 @@
     <script>
       // Coque hors-ligne : le service worker n'a de sens qu'en HTTPS/localhost.
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register("/sw.js").catch(() => {});
+        // `updateViaCache: "none"` évite qu'un sw.js périmé reste en cache HTTP ;
+        // un nouveau worker prend la main et la page se recharge une seule fois.
+        const hadController = !!navigator.serviceWorker.controller;
+        let reloading = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (!hadController || reloading) return;
+          reloading = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker
+          .register("/sw.js", { updateViaCache: "none" })
+          .then((registration) => registration.update().catch(() => {}))
+          .catch(() => {});
       }
     </script>
     <script type="module">

@@ -72,6 +72,12 @@ fn lan_ip() -> Option<IpAddr> {
 
 /// Démarre le serveur embarqué et rend la main quand il s'arrête.
 pub async fn serve(options: Options) -> anyhow::Result<()> {
+    if options.cert.is_some() != options.key.is_some() {
+        anyhow::bail!(
+            "--cert et --key vont ensemble : fournis les deux fichiers PEM, ou aucun des deux pour utiliser l'autorité locale"
+        );
+    }
+
     let store = Store::open(options.data_dir.clone())?;
 
     let mut settings = store.settings();

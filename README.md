@@ -109,8 +109,11 @@ Options :
 | `--lan` | écoute sur `0.0.0.0` et impose un token |
 | `--token <TOKEN>` | token LAN imposé (sinon généré) |
 | `--https` | sert en HTTPS avec une autorité locale générée dans `data/tls/` |
-| `--cert <PEM>` | certificat HTTPS fourni (à utiliser avec `--key`) |
-| `--key <PEM>` | clé privée HTTPS fournie (à utiliser avec `--cert`) |
+| `--cert <PEM>` | certificat HTTPS fourni (exige `--key`) |
+| `--key <PEM>` | clé privée HTTPS fournie (exige `--cert`) |
+
+`--cert` et `--key` vont obligatoirement ensemble : si un seul des deux est fourni, le
+serveur refuse de démarrer avec un message explicite (code de sortie 1).
 
 Ensuite : <http://127.0.0.1:8765>. Les dossiers s'ajoutent depuis l'Accueil, section
 « Dossiers musicaux ».
@@ -195,6 +198,9 @@ confiant et tout le reste (installation, stockage local) fonctionne.
 
 À savoir :
 
+- Après un rebuild, l'application installée se met à jour au prochain lancement en ligne :
+  le service worker demande d'abord le réseau et ne sert le cache qu'hors-ligne. Si une
+  ancienne version s'affiche alors que le serveur répond, ferme et relance l'application.
 - Le certificat serveur est régénéré à chaque démarrage, donc un changement d'adresse IP
   ne demande pas de réinstaller l'autorité. Si tu supprimes `data/tls/`, il faut
   réinstaller `ca.pem` sur le téléphone.
