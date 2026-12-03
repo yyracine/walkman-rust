@@ -1,7 +1,8 @@
 # Walkman II — état du projet
 
-> Résumé de reprise. Mis à jour le 3 décembre 2026, commit `929753e`
-> (« Ajouter un résumé de reprise pour l'APK Android »).
+> Résumé de reprise. Mis à jour le 3 décembre 2026, commit `f736d53`
+> (« Enchaîner les morceaux et piloter la lecture depuis l'écran
+> verrouillé »), poussé sur `origin/main`.
 
 ## Où en est le projet
 
@@ -14,7 +15,8 @@ fichiers du téléphone, sans PC. Le serveur du téléphone répond
 Les quatre bugs signalés sur le téléphone sont corrigés et l'APK a été
 réinstallée avec succès. Il reste **une confirmation visuelle à faire** sur
 l'appareil : au dernier contrôle l'écran était éteint, donc rien n'a été vu
-à l'écran.
+à l'écran. Tout le travail est commité et poussé (`f736d53`) : l'APK
+installée contient exactement le WASM des sources.
 
 ## Les quatre corrections
 
@@ -220,7 +222,38 @@ Pas fait :
 - Hors-ligne du téléphone : seuls les fichiers importés dans l'appli (OPFS) ; en
   mode serveur, l'audio vient du PC.
 
-## Prochaines étapes
+## Suites proposées (classées par valeur, aucune commencée)
+
+1. **Pochette sur l'écran verrouillé** — `MediaPlaybackService.refresh()` ne
+   remplit que titre, artiste, album et durée, sans `setLargeIcon` : l'écran
+   verrouillé montre l'icône générique alors que les pochettes existent
+   (`/media/cover/{album}`). Effort moyen (version bitmap PNG).
+2. **Position et déplacement depuis l'écran verrouillé** —
+   `navigator.mediaSession.setPositionState` n'est jamais appelé et `refresh()`
+   ne part qu'aux changements d'état (`position / 5`) : pas de barre fiable.
+   Effort faible.
+3. **File d'attente persistante** — `/api/state` ne garde que `track_id` : au
+   redémarrage la file est reconstruite depuis l'album du morceau, donc la
+   bascule inter-albums est perdue. Effort moyen.
+4. **Aléatoire avec historique** — en aléatoire, `advance` tire au hasard dans
+   les deux sens : ⏮ ne revient pas au morceau réellement joué. Effort
+   faible-moyen.
+5. **Actions sur la file** — le panneau ne permet que de sauter (`jump_to`),
+   sans retirer, réordonner ni « lire ensuite ». Effort moyen.
+6. **Enchaînement sans blanc** — `on_ended` change le `src` du même `<audio>` ;
+   deux éléments audio préchargés supprimeraient le blanc. Effort moyen.
+7. **Focus audio et casque débranché** — aucune demande de focus audio, pas de
+   récepteur `becoming noisy` : la musique se mélange avec une autre appli et
+   continue sur le haut-parleur. Effort faible-moyen.
+8. **Vue compacte et file système** — `setShowActionsInCompactView(0, 1, 2, 3)`
+   cache ⏭ des boutons repliés, et `MediaSession.setQueue` n'est pas publié.
+   Effort faible.
+
+Ordre conseillé : 1 → 2 → 3, puis 4 et 5, enfin 6, 7 et 8. Chacun demande
+une vérification navigateur (ou téléphone pour le natif) puis une
+reconstruction de l'APK. Rien n'a été commencé.
+
+## Reprise demain
 
 1. Sur le téléphone : ouvrir Walkman II, lancer un morceau, puis vérifier ⏭ /
    ⏮ en fin d'album et, écran verrouillé, les cinq boutons de la
@@ -228,4 +261,4 @@ Pas fait :
    `adb exec-out screencap -p > screenshots/…png`.
 2. Si un défaut subsiste : corriger, rebuild WASM + bindgen, rebuild APK,
    `adb install -r`.
-3. Ne rien commiter ni pousser sans demande explicite.
+3. Choisir une suite parmi les huit ci-dessus avant de coder.
