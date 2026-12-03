@@ -365,6 +365,10 @@ input {
   min-width: 0;
 }
 
+.album-tracks {
+  display: none;
+}
+
 .album-title {
   margin: 0;
   font-size: 13px;
@@ -1101,8 +1105,53 @@ input[type="range"] {
     font-size: 16px;
   }
 
-  .album-grid {
-    gap: 12px;
+  /* Android : pas de pochette dans la grille, une ligne compacte par album
+     pour afficher beaucoup plus d'albums à l'écran. `html[data-theme]` passe
+     devant les règles de thème, chargées après. */
+  html[data-theme] .album-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  html[data-theme] .album-card {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 4px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+  }
+
+  html[data-theme] .album-card:hover {
+    transform: none;
+  }
+
+  html[data-theme] .album-art {
+    display: none !important;
+  }
+
+  html[data-theme] .album-meta {
+    flex: 1;
+    padding: 0;
+    border-top: none;
+    margin-top: 0;
+  }
+
+  html[data-theme] .album-title {
+    font-size: 14px;
+  }
+
+  html[data-theme] .album-tracks {
+    display: block;
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
   }
 
   .track-row {
@@ -1145,6 +1194,12 @@ input[type="range"] {
   .player-extra .vu,
   .player-extra .playlist-pick,
   .player-extra .volume {
+    display: none;
+  }
+
+  /* Sur le téléphone, la rangée ne garde que les cinq boutons demandés :
+     précédent, retour 10 s, lecture, avance 10 s, suivant. */
+  html[data-theme] .transport-mode {
     display: none;
   }
 

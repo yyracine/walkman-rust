@@ -122,6 +122,46 @@ export function walkmanTheme() { return localStorage.getItem(LS_THEME) || ""; }
 
 export function walkmanSetTheme(theme) { localStorage.setItem(LS_THEME, theme); }
 
+let mediaCommandHandler = null;
+let pendingNative = null;
+
+// Commandes de l'écran verrouillé (Android, via la coquille native) et des
+// touches média du navigateur : elles arrivent toutes dans le même rappel.
+export function walkmanSetMediaCommand(callback) {
+  mediaCommandHandler = callback;
+  window.walkmanMediaCommand = (command) => {
+    if (mediaCommandHandler) mediaCommandHandler(String(command));
+  };
+  if ("mediaSession" in navigator) {
+    const run = (command) => { if (mediaCommandHandler) mediaCommandHandler(command); };
+    try {
+      navigator.mediaSession.setActionHandler("play", () => run("play"));
+      navigator.mediaSession.setActionHandler("pause", () => run("pause"));
+      navigator.mediaSession.setActionHandler("previoustrack", () => run("prev"));
+      navigator.mediaSession.setActionHandler("nexttrack", () => run("next"));
+      navigator.mediaSession.setActionHandler("seekbackward", () => run("rewind"));
+      navigator.mediaSession.setActionHandler("seekforward", () => run("forward"));
+    } catch (_) {}
+  }
+}
+
+// État de lecture envoyé à la MediaSession Android. Le pont peut arriver
+// après le premier morceau : la dernière valeur est renvoyée toutes les
+// secondes tant qu'elle n'est pas passée.
+export function walkmanNativeUpdate(json) {
+  pendingNative = json;
+  flushNative();
+}
+
+function flushNative() {
+  if (!pendingNative) return;
+  const bridge = window.WalkmanNative;
+  if (!bridge || typeof bridge.update !== "function") return;
+  try { bridge.update(pendingNative); pendingNative = null; } catch (_) {}
+}
+
+setInterval(flushNative, 1000);
+
 export function walkmanMediaSession(json) {
   if (!("mediaSession" in navigator)) return;
   try {
@@ -169,6 +209,12 @@ extern "C" {
 
     #[wasm_bindgen(js_name = walkmanMediaSession)]
     fn js_media_session(json: &str);
+
+    #[wasm_bindgen(js_name = walkmanSetMediaCommand)]
+    fn js_set_media_command(callback: &js_sys::Function);
+
+    #[wasm_bindgen(js_name = walkmanNativeUpdate)]
+    fn js_native_update(json: &str);
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -254,6 +300,16 @@ pub async fn persist() -> bool {
             .unwrap_or(false),
         Err(_) => false,
     }
+}
+
+/// Enregistre le rappel qui reçoit « next », « prev », « forward »,
+/// « rewind », « toggle », « play », « pause » et « seek:<secondes> ».
+pub fn set_media_command(callback: &js_sys::Function) {
+    js_set_media_command(callback);
+}
+
+pub fn native_update(json: &str) {
+    js_native_update(json);
 }
 
 pub fn media_session(title: &str, artist: &str, album: &str, artwork: &str) {

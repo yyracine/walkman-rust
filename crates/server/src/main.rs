@@ -40,6 +40,7 @@ async fn main() -> anyhow::Result<()> {
         cert: None,
         key: None,
         quiet: false,
+        assets: None,
     };
 
     let mut args = std::env::args().skip(1);

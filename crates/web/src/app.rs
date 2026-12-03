@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
 use gloo_timers::future::TimeoutFuture;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{Event, HtmlAudioElement, HtmlInputElement, HtmlSelectElement, InputEvent, MouseEvent};
 use yew::prelude::*;
@@ -34,15 +36,27 @@ async fn wait_scan(
     }
 }
 
-/// "D:\\Musique" -> "Musique" (nom court affiché dans l'interface).
+/// "D:\\Musique" -> "Musique" ; sur Android le chemin est gardé après
+/// `/storage/emulated/0/` : deux dossiers qui s'appellent « Music »
+/// (« Music » et « Music/Music ») restent ainsi distincts à l'écran.
 fn folder_label(path: &str) -> String {
     let trimmed = path.trim_end_matches(['\\', '/']);
-    trimmed
-        .rsplit(['\\', '/'])
-        .next()
-        .filter(|name| !name.is_empty())
-        .unwrap_or(trimmed)
-        .to_string()
+    let short = ["/storage/emulated/0/", "/sdcard/", "/storage/emulated/0"]
+        .iter()
+        .find_map(|prefix| trimmed.strip_prefix(prefix))
+        .map(|rest| rest.trim_matches(['/', '\\']))
+        .unwrap_or_else(|| {
+            trimmed
+                .rsplit(['\\', '/'])
+                .next()
+                .filter(|name| !name.is_empty())
+                .unwrap_or(trimmed)
+        });
+    if short.is_empty() {
+        "Stockage".to_string()
+    } else {
+        short.to_string()
+    }
 }
 
 #[function_component(App)]
@@ -338,31 +352,11 @@ pub fn app() -> Html {
     };
 
     let play_track = {
-        let queue = queue.clone();
-        let index = index.clone();
-        let playing = playing.clone();
         let library = library.clone();
-        let pending_seek = pending_seek.clone();
-        let position = position.clone();
-        let duration = duration.clone();
+        let start_album = start_album.clone();
         Callback::from(move |track: Track| {
             if let Some(lib) = (*library).as_ref() {
-                let album_tracks: Vec<Track> = lib
-                    .tracks
-                    .iter()
-                    .filter(|t| t.album_id == track.album_id)
-                    .cloned()
-                    .collect();
-                if let Some(position_in_album) =
-                    album_tracks.iter().position(|t| t.id == track.id)
-                {
-                    queue.set(Rc::new(album_tracks));
-                    index.set(Some(position_in_album));
-                    pending_seek.set(None);
-                    position.set(0.0);
-                    duration.set(0.0);
-                    playing.set(true);
-                }
+                start_album.emit(album_group(&lib.tracks, &track));
             }
         })
     };
@@ -388,12 +382,72 @@ pub fn app() -> Html {
         let playing = playing.clone();
         let shuffle = shuffle.clone();
         let repeat = repeat.clone();
+        let library = library.clone();
+        let pending_seek = pending_seek.clone();
+        let position = position.clone();
+        let start_album = start_album.clone();
         Callback::from(move |delta: i64| {
             let len = queue.len();
+            let current = (*index).unwrap_or(0);
+            let library = (*library).as_ref();
+
+            // Fin (ou début) de la file : suivant / précédent continue
+            // avec la piste voisine de la bibliothèque, même si elle vient
+            // d'un autre album (dossier Music mélangé). La file reste
+            // celle de l'album joué : pas la bibliothèque entière.
+            if !*shuffle && len > 0 && (current + 1 >= len || current == 0) {
+                let follow = library.zip(queue.get(current)).and_then(
+                    |(library, track)| {
+                        let found = library
+                            .tracks
+                            .iter()
+                            .position(|candidate| candidate.id == track.id)?;
+                        let target = if delta > 0 {
+                            found + 1
+                        } else {
+                            found.checked_sub(1)?
+                        };
+                        let next = library.tracks.get(target)?;
+                        Some(album_group(&library.tracks, next))
+                    },
+                );
+                if let Some(follow) = follow {
+                    start_album.emit(follow);
+                    return;
+                }
+                // Bout de la bibliothèque : « Tout » repart de l'autre
+                // bout ; sinon c'est la fin (« suivant » arrête) et le
+                // début (« précédent », comme « Un morceau ») reprend le
+                // morceau depuis zéro.
+                if *repeat == RepeatMode::All {
+                    let edge = library.and_then(|library| {
+                        let track = if delta > 0 {
+                            library.tracks.first()
+                        } else {
+                            library.tracks.last()
+                        }?;
+                        Some(album_group(&library.tracks, track))
+                    });
+                    if let Some(edge) = edge {
+                        start_album.emit(edge);
+                        return;
+                    }
+                }
+                if delta > 0 && *repeat != RepeatMode::One {
+                    playing.set(false);
+                    return;
+                }
+                index.set(Some(current));
+                pending_seek.set(Some(0.0));
+                position.set(0.0);
+                playing.set(true);
+                return;
+            }
+
             if len == 0 {
                 return;
             }
-            let current = (*index).unwrap_or(0);
+            // Au milieu de la file : la piste voisine, au hasard si mélangé.
             let next = if *shuffle {
                 if len == 1 {
                     0
@@ -405,20 +459,9 @@ pub fn app() -> Html {
                     candidate
                 }
             } else if delta > 0 {
-                if current + 1 >= len {
-                    if *repeat == RepeatMode::All {
-                        0
-                    } else {
-                        playing.set(false);
-                        return;
-                    }
-                } else {
-                    current + 1
-                }
-            } else if current == 0 {
-                len - 1
+                current + 1
             } else {
-                current - 1
+                current.saturating_sub(1)
             };
             index.set(Some(next));
             playing.set(true);
@@ -434,13 +477,42 @@ pub fn app() -> Html {
         Callback::from(move |_: MouseEvent| advance.emit(-1))
     };
 
-    let toggle_play = {
+    // Avance / retour rapide : 10 secondes dans la piste en cours.
+    let seek_by = {
+        let audio_ref = audio_ref.clone();
+        let position = position.clone();
+        Callback::from(move |delta: f64| {
+            if let Some(audio) = audio_ref.cast::<HtmlAudioElement>() {
+                let total = audio.duration();
+                let mut next = audio.current_time() + delta;
+                if next.is_finite() && total.is_finite() && total > 0.0 {
+                    next = next.clamp(0.0, total);
+                } else if !next.is_finite() || next < 0.0 {
+                    next = 0.0;
+                }
+                audio.set_current_time(next);
+                position.set(next);
+            }
+        })
+    };
+
+    let on_rewind = {
+        let seek_by = seek_by.clone();
+        Callback::from(move |_: MouseEvent| seek_by.emit(-10.0))
+    };
+
+    let on_forward = {
+        let seek_by = seek_by.clone();
+        Callback::from(move |_: MouseEvent| seek_by.emit(10.0))
+    };
+
+    let toggle = {
         let playing = playing.clone();
         let index = index.clone();
         let queue = queue.clone();
         let library = library.clone();
         let pending_seek = pending_seek.clone();
-        Callback::from(move |_: MouseEvent| {
+        Callback::from(move |_: ()| {
             if (*index).is_none() {
                 let existing: Vec<Track> = (*queue).iter().cloned().collect();
                 let tracks = if existing.is_empty() {
@@ -462,6 +534,70 @@ pub fn app() -> Html {
             playing.set(!*playing);
         })
     };
+
+    let toggle_play = {
+        let toggle = toggle.clone();
+        Callback::from(move |_: MouseEvent| toggle.emit(()))
+    };
+
+    // Commandes envoyées par l'écran verrouillé Android (notification média).
+    // Le rappel JS reste installé une seule fois, mais il relit à chaque appel
+    // le dernier rappel Rust : `use_state` fige la valeur au rendu, et un
+    // rappel gardé depuis le premier rendu voyait une file vide, donc
+    // « suivant » croyait toujours être en fin de file.
+    let media_commands = use_mut_ref(|| Option::<Callback<String>>::None);
+    {
+        let advance = advance.clone();
+        let seek_by = seek_by.clone();
+        let toggle = toggle.clone();
+        let playing = playing.clone();
+        let audio_ref = audio_ref.clone();
+        let position = position.clone();
+        *media_commands.borrow_mut() = Some(Callback::from(move |command: String| {
+            let (name, value) = match command.split_once(':') {
+                Some((name, value)) => (name.to_string(), value.parse::<f64>().ok()),
+                None => (command.clone(), None),
+            };
+            match name.as_str() {
+                "next" => advance.emit(1),
+                "prev" => advance.emit(-1),
+                "forward" => seek_by.emit(10.0),
+                "rewind" => seek_by.emit(-10.0),
+                "toggle" => toggle.emit(()),
+                "play" => playing.set(true),
+                "pause" => playing.set(false),
+                "seek" => {
+                    if let (Some(time), Some(audio)) =
+                        (value, audio_ref.cast::<HtmlAudioElement>())
+                    {
+                        let total = audio.duration();
+                        let next = if total.is_finite() && total > 0.0 {
+                            time.clamp(0.0, total)
+                        } else {
+                            time.max(0.0)
+                        };
+                        audio.set_current_time(next);
+                        position.set(next);
+                    }
+                }
+                _ => {}
+            }
+        }));
+    }
+    {
+        let media_commands = media_commands.clone();
+        use_effect_with((), move |_| {
+            let handler = Closure::<dyn Fn(String)>::new(move |command: String| {
+                let callback = media_commands.borrow().clone();
+                if let Some(callback) = callback {
+                    callback.emit(command);
+                }
+            });
+            local::set_media_command(handler.as_ref().unchecked_ref());
+            handler.forget();
+            || ()
+        });
+    }
 
     let on_shuffle = {
         let shuffle = shuffle.clone();
@@ -937,6 +1073,9 @@ pub fn app() -> Html {
 
     let current: Option<Track> = (*index).and_then(|i| queue.get(i).cloned());
     let active_id = current.as_ref().map(|track| track.id.clone());
+    // Téléphone : liste compacte, sans pochette. La largeur de la fenêtre
+    // décide aussi, pour ne dépendre que du rendu réel de l'appareil.
+    let compact = compact_ui();
 
     // La section « Pistes » suit la file en cours : cliquer un autre album
     // remplace la liste au lieu de garder les mêmes morceaux à l'écran.
@@ -961,6 +1100,25 @@ pub fn app() -> Html {
                     document.set_title(&format!("{} — {} · Walkman II", track.title, track.artist));
                 }
             }
+            || ()
+        });
+    }
+
+    // Écran verrouillé Android : l'état part vers la MediaSession native, qui
+    // n'existe que dans l'APK. La position n'est rafraîchie que toutes les 5 s.
+    {
+        let payload = serde_json::json!({
+            "title": current.as_ref().map(|t| t.title.clone()).unwrap_or_default(),
+            "artist": current.as_ref().map(|t| t.artist.clone()).unwrap_or_default(),
+            "album": current.as_ref().map(|t| t.album.clone()).unwrap_or_default(),
+            "playing": *playing,
+            "position": *position,
+            "duration": *duration,
+        })
+        .to_string();
+        let key = format!("{payload}|{}", (*position / 5.0) as u64);
+        use_effect_with(key, move |_| {
+            local::native_update(&payload);
             || ()
         });
     }
@@ -1069,7 +1227,9 @@ pub fn app() -> Html {
         };
         html! {
             <section class="hero" style={style}>
-                <div class="hero-art" style={if cover.is_empty() { String::new() } else { format!("background-image:url('{cover}')") }} />
+                { if compact { Html::default() } else { html! {
+                    <div class="hero-art" style={if cover.is_empty() { String::new() } else { format!("background-image:url('{cover}')") }} />
+                } } }
                 <div class="hero-text">
                     <p class="eyebrow">{ if *playing { "EN LECTURE" } else { "PRÊT" } }</p>
                     <h2>{ current.as_ref().map(|t| t.title.clone()).unwrap_or_else(|| "Choisis une piste".to_string()) }</h2>
@@ -1081,7 +1241,7 @@ pub fn app() -> Html {
 
     let album_grid = html! {
         <div class="album-grid">
-            { for filtered_albums.iter().map(|album| album_card(album, &start_album)) }
+            { for filtered_albums.iter().map(|album| album_card(album, &start_album, compact)) }
         </div>
     };
 
@@ -1521,10 +1681,12 @@ pub fn app() -> Html {
                 onerror={on_audio_error}
             />
             <div class="player-now">
-                <div
-                    class={classes!("player-art", current.is_none().then_some("is-empty"))}
-                    style={current.as_ref().map(|track| format!("background-image:url('{}')", model::cover_url(&track.album_id, &track.album))).unwrap_or_default()}
-                />
+                { if compact { Html::default() } else { html! {
+                    <div
+                        class={classes!("player-art", current.is_none().then_some("is-empty"))}
+                        style={current.as_ref().map(|track| format!("background-image:url('{}')", model::cover_url(&track.album_id, &track.album))).unwrap_or_default()}
+                    />
+                } } }
                 <div class="player-text">
                     <span class="player-title">
                         { current.as_ref().map(|track| track.title.clone()).unwrap_or_else(|| "Aucune piste".to_string()) }
@@ -1538,19 +1700,21 @@ pub fn app() -> Html {
             <div class="player-center">
                 <div class="transport">
                     <button
-                        class={classes!("icon-btn", (*shuffle).then_some("is-on"))}
+                        class={classes!("icon-btn", "transport-mode", (*shuffle).then_some("is-on"))}
                         title="Aléatoire"
                         onclick={on_shuffle}
                     >{ "⤨" }</button>
-                    <button class="icon-btn" title="Précédent" onclick={on_prev}>{ "◀◀" }</button>
+                    <button class="icon-btn" title="Morceau précédent" onclick={on_prev}>{ "⏮" }</button>
+                    <button class="icon-btn" title="Retour 10 secondes" onclick={on_rewind}>{ "◀◀" }</button>
                     <button
                         class={classes!("play-btn", (*playing).then_some("is-playing"))}
                         title="Lecture / pause"
                         onclick={toggle_play}
                     >{ if *playing { "❚❚" } else { "▶" } }</button>
-                    <button class="icon-btn" title="Suivant" onclick={on_next}>{ "▶▶" }</button>
+                    <button class="icon-btn" title="Avance 10 secondes" onclick={on_forward}>{ "▶▶" }</button>
+                    <button class="icon-btn" title="Morceau suivant" onclick={on_next}>{ "⏭" }</button>
                     <button
-                        class={classes!("icon-btn", (*repeat != RepeatMode::Off).then_some("is-on"))}
+                        class={classes!("icon-btn", "transport-mode", (*repeat != RepeatMode::Off).then_some("is-on"))}
                         title="Répéter"
                         onclick={on_repeat}
                     >{ "↻" }</button>
@@ -1617,7 +1781,47 @@ pub fn app() -> Html {
     }
 }
 
-fn album_card(album: &Album, start_album: &Callback<(Rc<Vec<Track>>, usize)>) -> Html {
+/// Album de `track` dans `tracks`, et la place du morceau dedans : en fin
+/// d'album, suivant / précédent ouvre l'album voisin tout seul au lieu de
+/// mettre toute la bibliothèque dans la file.
+fn album_group(tracks: &[Track], track: &Track) -> (Rc<Vec<Track>>, usize) {
+    let album: Vec<Track> = tracks
+        .iter()
+        .filter(|candidate| candidate.album_id == track.album_id)
+        .cloned()
+        .collect();
+    let index = album
+        .iter()
+        .position(|candidate| candidate.id == track.id)
+        .unwrap_or(0);
+    (Rc::new(album), index)
+}
+
+/// Android : l'interface reste compacte, sans pochette d'album, pour gagner
+/// de la place sur l'écran du téléphone. Ailleurs, les pochettes restent.
+fn compact_ui() -> bool {
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let android = window
+        .navigator()
+        .user_agent()
+        .map(|agent| agent.contains("Android"))
+        .unwrap_or(false);
+    let narrow = window
+        .inner_width()
+        .ok()
+        .and_then(|width| width.as_f64())
+        .map(|width| width > 0.0 && width < 900.0)
+        .unwrap_or(false);
+    android || narrow
+}
+
+fn album_card(
+    album: &Album,
+    start_album: &Callback<(Rc<Vec<Track>>, usize)>,
+    compact: bool,
+) -> Html {
     let tracks = Rc::new(album.tracks.clone());
     let on_start = {
         let start_album = start_album.clone();
@@ -1628,19 +1832,28 @@ fn album_card(album: &Album, start_album: &Callback<(Rc<Vec<Track>>, usize)>) ->
         })
     };
 
-    html! {
-        <article class="album-card" onclick={on_start.clone()}>
+    let art = if compact {
+        Html::default()
+    } else {
+        html! {
             <div
                 class="album-art"
                 style={format!("background-image:url('{}')", model::cover_url(&album.id, &album.title))}
             >
-                <button class="album-play" onclick={on_start} title="Lire l'album">{ "▶" }</button>
+                <button class="album-play" onclick={on_start.clone()} title="Lire l'album">{ "▶" }</button>
                 <span class="album-badge">{ album.tracks.len() }</span>
             </div>
+        }
+    };
+
+    html! {
+        <article class="album-card" onclick={on_start.clone()}>
+            { art }
             <div class="album-meta">
                 <h3 class="album-title">{ album.title.clone() }</h3>
                 <p class="album-artist">{ album.artist.clone() }</p>
             </div>
+            <span class="album-tracks">{ format!("{} pistes", album.tracks.len()) }</span>
         </article>
     }
 }

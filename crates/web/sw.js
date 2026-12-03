@@ -3,7 +3,7 @@
 // hors-ligne, mais servie en réseau d'abord : après un rebuild, le téléphone
 // récupère la nouvelle version dès qu'il revoit le serveur.
 
-const VERSION = "walkman-v3";
+const VERSION = "walkman-v4";
 const SHELL = [
   "/",
   "/index.html",

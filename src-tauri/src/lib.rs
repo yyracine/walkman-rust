@@ -18,7 +18,7 @@ const MOBILE_PORT: u16 = 8765;
 const MOBILE_MUSIC: &str = "/storage/emulated/0/Music";
 
 /// Interface compilée, embarquée dans l'APK : Android n'a pas de dossier
-/// `crates/web` sur le disque, on l'extrait au démarrage.
+/// `crates/web` sur le disque, le serveur la sert depuis la mémoire.
 #[cfg(target_os = "android")]
 static WEB_ASSETS: include_dir::Dir<'static> =
     include_dir::include_dir!("$CARGO_MANIFEST_DIR/../crates/web");
@@ -59,40 +59,47 @@ fn web_dir(app: &tauri::AppHandle) -> PathBuf {
 }
 
 #[cfg(target_os = "android")]
-fn web_dir(app: &tauri::AppHandle) -> PathBuf {
-    let dir = data_dir(app).join("web");
-    if let Err(error) = extract_web(&dir) {
-        eprintln!("interface embarquée : {error:#}");
-    }
-    dir
+fn web_assets() -> &'static [walkman_server::Asset] {
+    static ASSETS: std::sync::OnceLock<&'static [walkman_server::Asset]> =
+        std::sync::OnceLock::new();
+    ASSETS.get_or_init(|| {
+        let mut list = Vec::new();
+        collect(&WEB_ASSETS, &mut list);
+        Box::leak(list.into_boxed_slice())
+    })
 }
 
 #[cfg(target_os = "android")]
-fn extract_web(dir: &std::path::Path) -> std::io::Result<()> {
-    fn walk(out: &std::path::Path, dir: &include_dir::Dir) -> std::io::Result<()> {
-        for entry in dir.entries() {
-            match entry {
-                include_dir::DirEntry::Dir(sub) => {
-                    let path = out.join(sub.path());
-                    std::fs::create_dir_all(&path)?;
-                    walk(out, sub)?;
+fn collect(dir: &'static include_dir::Dir<'static>, out: &mut Vec<walkman_server::Asset>) {
+    for entry in dir.entries() {
+        match entry {
+            include_dir::DirEntry::Dir(sub) => collect(sub, out),
+            include_dir::DirEntry::File(file) => {
+                let path = file.path().to_string_lossy().replace('\\', "/");
+                // Les sources Rust et le manifeste du crate web ne sont pas servis.
+                if path.starts_with("src/") || path == "Cargo.toml" {
+                    continue;
                 }
-                include_dir::DirEntry::File(file) => {
-                    let path = out.join(file.path());
-                    if let Some(parent) = path.parent() {
-                        std::fs::create_dir_all(parent)?;
-                    }
-                    std::fs::write(path, file.contents())?;
-                }
+                let mime = match path.rsplit('.').next().unwrap_or_default() {
+                    "html" => "text/html; charset=utf-8",
+                    "css" => "text/css; charset=utf-8",
+                    "js" => "text/javascript; charset=utf-8",
+                    "wasm" => "application/wasm",
+                    "svg" => "image/svg+xml",
+                    "png" => "image/png",
+                    "webmanifest" => "application/manifest+json",
+                    "json" => "application/json",
+                    "ico" => "image/x-icon",
+                    _ => "application/octet-stream",
+                };
+                out.push(walkman_server::Asset {
+                    path: Box::leak(path.into_boxed_str()),
+                    mime,
+                    bytes: file.contents(),
+                });
             }
         }
-        Ok(())
     }
-
-    // Recopié à chaque démarrage : après une mise à jour de l'APK, les
-    // données internes de l'ancienne installation ne doivent pas rester.
-    std::fs::create_dir_all(dir)?;
-    walk(dir, &WEB_ASSETS)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -153,7 +160,19 @@ pub fn run() {
             let port = MOBILE_PORT;
             #[cfg(not(target_os = "android"))]
             let port = free_port();
+            #[cfg(target_os = "android")]
+            let web = PathBuf::new();
+            #[cfg(not(target_os = "android"))]
             let web = web_dir(&handle);
+            #[cfg(target_os = "android")]
+            let assets = Some(web_assets());
+            #[cfg(not(target_os = "android"))]
+            let assets = None;
+            #[cfg(target_os = "android")]
+            {
+                // Ancienne interface recopiée sur le disque : plus utilisée.
+                let _ = std::fs::remove_dir_all(data_dir(&handle).join("web"));
+            }
             let data = data_dir(&handle);
             let music = start_music_dir(&handle);
 
@@ -169,6 +188,7 @@ pub fn run() {
                     cert: None,
                     key: None,
                     quiet: true,
+                    assets,
                 };
                 match tokio::runtime::Builder::new_multi_thread()
                     .enable_all()

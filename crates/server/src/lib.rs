@@ -6,6 +6,9 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use axum::body::Body;
+use axum::http::{header, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::Router;
 use tower_http::cors::CorsLayer;
@@ -27,9 +30,18 @@ pub struct Options {
     pub cert: Option<PathBuf>,
     pub key: Option<PathBuf>,
     pub quiet: bool,
+    /// Interface servie depuis la mémoire (APK Android) au lieu du disque.
+    pub assets: Option<&'static [Asset]>,
 }
 
-pub fn build(state: AppState, web_dir: PathBuf) -> Router {
+/// Fichier de l'interface embarquée dans le binaire.
+pub struct Asset {
+    pub path: &'static str,
+    pub mime: &'static str,
+    pub bytes: &'static [u8],
+}
+
+fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/health", get(api::health))
         .route("/api/library", get(api::library))
@@ -49,11 +61,42 @@ pub fn build(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/playlists/{id}/tracks", post(api::add_track).delete(api::remove_track))
         .route("/media/audio/{id}", get(media::audio))
         .route("/media/cover/{album}", get(media::cover))
-        .fallback_service(ServeDir::new(web_dir).append_index_html_on_directories(true))
+}
+
+fn layers(router: Router<AppState>, state: &AppState) -> Router<AppState> {
+    router
         .layer(axum::middleware::from_fn_with_state(state.clone(), api::guard))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
-        .with_state(state)
+}
+
+pub fn build(state: AppState, web_dir: PathBuf) -> Router {
+    let router = routes()
+        .fallback_service(ServeDir::new(web_dir).append_index_html_on_directories(true));
+    layers(router, &state).with_state(state)
+}
+
+/// Variante Android : les fichiers viennent du binaire, pas du disque.
+pub fn build_embedded(state: AppState, assets: &'static [Asset]) -> Router {
+    let router = routes().fallback(move |uri: Uri| async move { embedded(assets, uri.path()) });
+    layers(router, &state).with_state(state)
+}
+
+/// Sert un fichier embarqué ; un chemin inconnu retombe sur `index.html`.
+fn embedded(assets: &'static [Asset], path: &str) -> Response {
+    let key = path.trim_start_matches('/');
+    let key = if key.is_empty() { "index.html" } else { key };
+    let find = |name: &str| assets.iter().find(|asset| asset.path == name);
+    let asset = find(key)
+        .or_else(|| find(&format!("{key}/index.html")))
+        .or_else(|| find("index.html"));
+    match asset {
+        Some(asset) => Response::builder()
+            .header(header::CONTENT_TYPE, asset.mime)
+            .body(Body::from(asset.bytes))
+            .unwrap_or_default(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// Clé de comparaison d'un dossier : séparateurs unifiés, casse ignorée.
@@ -122,7 +165,10 @@ pub async fn serve(options: Options) -> anyhow::Result<()> {
         port: options.port,
     };
 
-    let app = build(state, options.web_dir.clone());
+    let app = match options.assets {
+        Some(assets) => build_embedded(state, assets),
+        None => build(state, options.web_dir.clone()),
+    };
 
     let ip = if options.lan {
         IpAddr::V4(Ipv4Addr::UNSPECIFIED)
