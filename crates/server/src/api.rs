@@ -81,7 +81,40 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
         "port": state.port,
         "has_token": state.token.is_some(),
         "tracks": state.store.library().tracks.len(),
+        "storage": storage_readable(),
     }))
+}
+
+/// Sur Android, l'application ne voit `/storage/emulated/0` que si
+/// l'autorisation « tous les fichiers » est accordée : sinon les dossiers
+/// semblent vides et un ajout répond 400.
+fn storage_readable() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        std::fs::read_dir("/storage/emulated/0").is_ok()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        true
+    }
+}
+
+/// Dossier musical par défaut sur Android quand les réglages sont encore vides
+/// (premier lancement sans autorisation, puis autorisation accordée).
+fn default_music_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    {
+        let dir = PathBuf::from("/storage/emulated/0/Music");
+        if dir.is_dir() {
+            Some(dir)
+        } else {
+            None
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        None
+    }
 }
 
 pub async fn library(State(state): State<AppState>) -> impl IntoResponse {
@@ -120,7 +153,20 @@ pub async fn start_scan(
             let _ = state.store.put_settings(settings);
             cleaned
         }
-        None => state.store.settings().music_dirs,
+        None => {
+            let saved = state.store.settings().music_dirs;
+            if !saved.is_empty() {
+                saved
+            } else if let Some(dir) = default_music_dir() {
+                let text = dir.to_string_lossy().to_string();
+                let mut settings = state.store.settings();
+                settings.music_dirs = vec![text.clone()];
+                let _ = state.store.put_settings(settings);
+                vec![text]
+            } else {
+                saved
+            }
+        }
     };
 
     let roots = existing_dirs(&Settings {
@@ -276,6 +322,9 @@ fn home_dir() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
 }
 
+#[cfg(target_os = "android")]
+const ANDROID_STORAGE: &str = "/storage/emulated/0";
+
 fn quick_roots() -> Vec<BrowseEntry> {
     let mut roots = Vec::new();
     #[cfg(windows)]
@@ -290,7 +339,29 @@ fn quick_roots() -> Vec<BrowseEntry> {
             }
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
+    {
+        let storage = std::path::Path::new(ANDROID_STORAGE);
+        roots.push(BrowseEntry {
+            name: "Stockage".to_string(),
+            path: ANDROID_STORAGE.to_string(),
+        });
+        for (label, folder) in [
+            ("Musique", "Music"),
+            ("Téléchargements", "Download"),
+            ("Documents", "Documents"),
+            ("Sonneries", "Ringtones"),
+        ] {
+            let path = storage.join(folder);
+            if path.is_dir() {
+                roots.push(BrowseEntry {
+                    name: label.to_string(),
+                    path: path.to_string_lossy().to_string(),
+                });
+            }
+        }
+    }
+    #[cfg(all(not(windows), not(target_os = "android")))]
     {
         roots.push(BrowseEntry {
             name: "/".to_string(),
@@ -310,7 +381,26 @@ fn quick_roots() -> Vec<BrowseEntry> {
             });
         }
     }
+
+    let mut seen = std::collections::HashSet::new();
+    roots.retain(|entry| seen.insert(entry.path.clone()));
     roots
+}
+
+/// Point de départ de l'explorateur quand aucun dossier n'est configuré.
+fn default_browse_start() -> PathBuf {
+    #[cfg(target_os = "android")]
+    {
+        PathBuf::from(ANDROID_STORAGE)
+    }
+    #[cfg(all(not(windows), not(target_os = "android")))]
+    {
+        PathBuf::from("/")
+    }
+    #[cfg(windows)]
+    {
+        PathBuf::from("C:\\")
+    }
 }
 
 /// Enlève le préfixe verbatim `\\?\` que renvoie `canonicalize` sous Windows.
@@ -456,7 +546,7 @@ pub async fn browse(State(state): State<AppState>, Query(query): Query<BrowseQue
             .first()
             .map(PathBuf::from)
             .or_else(home_dir)
-            .unwrap_or_else(|| PathBuf::from("C:\\")),
+            .unwrap_or_else(default_browse_start),
     };
 
     match tokio::task::spawn_blocking(move || listing(start)).await {

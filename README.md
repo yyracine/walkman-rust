@@ -2,8 +2,9 @@
 
 Lecteur de musique local, écrit en Rust. Un serveur HTTP embarqué scanne tes dossiers
 musicaux et sert l'audio ; l'interface est écrite en Rust (Yew → WebAssembly) ; une
-coquille Tauri 2 ouvre le tout dans une fenêtre de bureau. Les mêmes pages se lancent
-depuis Chrome sur un téléphone Android, en Wi-Fi.
+coquille Tauri 2 ouvre le tout dans une fenêtre de bureau ; sur Android, la même
+coquille (Tauri 2 mobile) embarque le serveur dans l'APK et affiche l'interface dans
+une WebView. La PWA reste disponible pour écouter la bibliothèque du PC en Wi-Fi.
 
 ## Fonctionnalités
 
@@ -63,6 +64,9 @@ autre : la déduplication se fait par chemin canonique.
   `wasm-bindgen` est épinglé à cette version ; une version différente de la CLI casse
   le chargement du module).
 - Tauri CLI 2 pour l'application de bureau, et WebView2 (fourni avec Windows 10/11).
+- Pour l'APK : JDK 17, Android SDK (`platforms;android-36`, `build-tools;37.0.0`) et
+  NDK r27, avec `ANDROID_HOME` et `NDK_HOME` définis ; `D:\Applications\tauri-cli`
+  dans le `PATH` pour que Gradle trouve `cargo tauri`.
 - Bun uniquement pour les scripts de génération (`scripts/make-sample-music.ts`,
   `scripts/make-icons.ts`).
 
@@ -142,6 +146,30 @@ cp -r crates/web/pkg crates/web/styles crates/web/icons dist/desktop/web/
 
 ## Téléphone (Xiaomi / Android)
 
+### 0. APK (recommandé : tout embarqué, sans PC)
+
+L'APK contient le serveur et l'interface : il lit directement les fichiers du
+téléphone, sans PC ni navigateur.
+
+```bash
+cargo tauri android init                          # une seule fois
+cargo tauri android build --apk --target aarch64   # Android 64 bits
+```
+
+L'APK sort dans `src-tauri/gen/android/app/build/outputs/apk/universal/release/`
+(copie prête à installer : `dist/android/walkman-ii-arm64.apk`) et est signé avec la
+clé de debug (installation personnelle, pas de publication Play Store).
+
+1. Installe-le : `adb install -r dist/android/walkman-ii-arm64.apk` (ou copie le
+   fichier sur le téléphone et ouvre-le).
+2. Au premier lancement, Android 11+ ouvre **Accès à tous les fichiers** : active
+   l'option pour que le serveur lise `/storage/emulated/0/Music`.
+3. L'app scanne ce dossier au démarrage ; d'autres dossiers s'ajoutent depuis
+   l'Accueil, section « Dossiers musicaux » (navigation dans les dossiers du téléphone).
+4. Après avoir copié de nouveaux fichiers, relance le scan.
+
+L'écran verrouillé fonctionne via MediaSession (lecture dans la WebView).
+
 ### 1. Écouter la bibliothèque du PC en Wi-Fi (sans installation)
 
 1. Ajoute tes dossiers musicaux dans l'application sur le PC (ou passe `--music-dir`).
@@ -206,6 +234,8 @@ confiant et tout le reste (installation, stockage local) fonctionne.
   réinstaller `ca.pem` sur le téléphone.
 - `--cert <PEM> --key <PEM>` remplace l'autorité générée par un certificat existant
   (mkcert, autorité d'entreprise…).
+- Après un rebuild de l'APK, réinstalle-le (`adb install -r`) : les données internes
+  sont conservées et l'interface embarquée est recopiée au démarrage.
 - Sans certificat : `adb reverse tcp:8765 tcp:8765` puis `http://localhost:8765` sur le
   téléphone fonctionne aussi (`localhost` est un contexte sécurisé), mais demande le
   câble USB et les platform-tools Android.
@@ -246,7 +276,9 @@ Le mode `--lan` donne aussi accès à la navigation dans les dossiers du PC via
 - Pas de suite de tests automatisés dans le dépôt.
 - Le hors-ligne du téléphone ne couvre que les fichiers importés dans l'application
   (OPFS) ; en mode serveur, l'audio vient du PC.
-- Pas d'application Android native : le téléphone passe par Chrome et l'installation PWA.
+- L'APK Android n'est pas publié : c'est un APK signé debug, installé à la main
+  (`arm64` uniquement, API 36). Le stockage partagé demande l'option « Accès à tous
+  les fichiers ».
 
 ## Structure du dépôt
 
@@ -255,7 +287,7 @@ crates/shared/   modèles serde partagés
 crates/core/     scan, tags, pochettes, stockage JSON
 crates/server/   Axum : API, streaming, fichiers statiques, HTTPS local (tls.rs)
 crates/web/      Yew + WASM (index.html, styles/, icons/, sw.js, pkg/ généré)
-src-tauri/       coquille de bureau Tauri 2
+src-tauri/       coquille Tauri 2 : bureau + Android (gen/android versionné)
 scripts/         WAV d'exemple, icône Windows et icônes PWA
 sample-music/    trois pistes de test générées
 screenshots/     captures des trois thèmes et du sélecteur de dossier

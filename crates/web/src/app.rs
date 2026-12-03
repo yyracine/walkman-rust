@@ -74,6 +74,7 @@ pub fn app() -> Html {
     let local_entries = use_state(Vec::<local::LocalEntry>::new);
     let importing = use_state(|| Option::<(u64, u64, String)>::None);
     let storage_ok = use_state(|| Option::<bool>::None);
+    let storage_denied = use_state(|| false);
     let play_token = use_mut_ref(|| 0u64);
     let audio_ref = use_node_ref();
 
@@ -94,6 +95,7 @@ pub fn app() -> Html {
         let pending_seek = pending_seek.clone();
         let local_mode = local_mode.clone();
         let local_entries = local_entries.clone();
+        let storage_denied = storage_denied.clone();
 
         use_effect_with((), move |_| {
             spawn_local(async move {
@@ -158,6 +160,9 @@ pub fn app() -> Html {
                 }
                 if let Ok(list) = api::get::<Vec<Playlist>>("/api/playlists").await {
                     playlists.set(list);
+                }
+                if let Ok(health) = api::get::<api::Health>("/api/health").await {
+                    storage_denied.set(health.storage == Some(false));
                 }
                 ready.set(true);
             });
@@ -776,7 +781,7 @@ pub fn app() -> Html {
                             }
                         }) }
                         { if listing.dirs.is_empty() {
-                            html! { <p class="hint folder-empty">{ "Aucun sous-dossier ici." }</p> }
+                            html! { <p class="hint folder-empty">{ "Aucun sous-dossier lisible ici : vérifie l'autorisation « Accès à tous les fichiers » de l'application." }</p> }
                         } else { Html::default() } }
                     </div>
                     <div class="modal-foot">
@@ -933,15 +938,12 @@ pub fn app() -> Html {
     let current: Option<Track> = (*index).and_then(|i| queue.get(i).cloned());
     let active_id = current.as_ref().map(|track| track.id.clone());
 
-    // La section « Pistes » suit l'album en cours : cliquer un autre album
+    // La section « Pistes » suit la file en cours : cliquer un autre album
     // remplace la liste au lieu de garder les mêmes morceaux à l'écran.
-    let now_playing_tracks: Vec<Track> = match (needle.is_empty(), current.as_ref()) {
-        (true, Some(track)) => tracks
-            .iter()
-            .filter(|candidate| candidate.album_id == track.album_id)
-            .cloned()
-            .collect(),
-        _ => visible_tracks.clone(),
+    let now_playing_tracks: Vec<Track> = if needle.is_empty() && !queue.is_empty() {
+        (*queue).as_ref().clone()
+    } else {
+        visible_tracks.clone()
     };
 
     {
@@ -1161,7 +1163,7 @@ pub fn app() -> Html {
                     <span class="section-count">{ now_playing_tracks.len() }</span>
                 </div>
                 { if let (true, Some(track)) = (needle.is_empty(), current.as_ref()) {
-                    html! { <p class="hint">{ format!("Album en lecture : {} — {}", track.album, track.artist) }</p> }
+                    html! { <p class="hint">{ format!("En lecture : {} — {}", track.album, track.artist) }</p> }
                 } else { Html::default() } }
                 <div class="track-list">
                     { for now_playing_tracks.iter().take(14).enumerate().map(|(position_in_list, track)| {
@@ -1440,6 +1442,13 @@ pub fn app() -> Html {
         <main class="content">
             { if *local_mode {
                 html! { <div class="banner">{ "Mode hors-ligne : bibliothèque importée sur cet appareil." }</div> }
+            } else { Html::default() } }
+            { if *storage_denied {
+                html! {
+                    <div class="banner is-error">
+                        { "Accès aux fichiers refusé : ouvre les réglages Android → Applications → Walkman II → Autorisations → « Accès à tous les fichiers », puis « Rescanner »." }
+                    </div>
+                }
             } else { Html::default() } }
             { if let Some(message) = (*error).clone() {
                 html! { <div class="banner is-error">{ message }</div> }

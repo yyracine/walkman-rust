@@ -1,6 +1,27 @@
-use gloo_net::http::Request;
+use gloo_net::http::{Request, Response};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+/// Message d'erreur lisible : le texte du serveur quand il y en a un
+/// (« Dossier introuvable : … »), sinon « HTTP 400 sur /api/… ».
+async fn failure(response: Response, path: &str) -> String {
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    let body = body.trim();
+    let short: String = body.chars().take(160).collect();
+    if short.is_empty() || short.starts_with('{') || short.starts_with('<') {
+        format!("HTTP {status} sur {path}")
+    } else {
+        format!("{short} (HTTP {status})")
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Health {
+    /// `None` si le serveur ne renseigne pas encore ce champ.
+    #[serde(default)]
+    pub storage: Option<bool>,
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct BrowseEntry {
@@ -19,7 +40,7 @@ pub struct BrowseListing {
 pub async fn get<T: DeserializeOwned>(path: &str) -> Result<T, String> {
     let response = Request::get(path).send().await.map_err(|e| e.to_string())?;
     if !response.ok() {
-        return Err(format!("HTTP {} sur {path}", response.status()));
+        return Err(failure(response, path).await);
     }
     response.json::<T>().await.map_err(|e| e.to_string())
 }
@@ -30,7 +51,7 @@ pub async fn post_json<B: Serialize>(path: &str, body: &B) -> Result<(), String>
     if response.ok() {
         Ok(())
     } else {
-        Err(format!("HTTP {} sur {path}", response.status()))
+        Err(failure(response, path).await)
     }
 }
 
@@ -40,7 +61,7 @@ pub async fn put_json<B: Serialize>(path: &str, body: &B) -> Result<(), String> 
     if response.ok() {
         Ok(())
     } else {
-        Err(format!("HTTP {} sur {path}", response.status()))
+        Err(failure(response, path).await)
     }
 }
 
@@ -49,7 +70,7 @@ pub async fn delete(path: &str) -> Result<(), String> {
     if response.ok() {
         Ok(())
     } else {
-        Err(format!("HTTP {} sur {path}", response.status()))
+        Err(failure(response, path).await)
     }
 }
 
@@ -61,7 +82,7 @@ pub async fn post_json_as<B: Serialize, T: DeserializeOwned>(
     let request = Request::post(path).json(body).map_err(|e| e.to_string())?;
     let response = request.send().await.map_err(|e| e.to_string())?;
     if !response.ok() {
-        return Err(format!("HTTP {} sur {path}", response.status()));
+        return Err(failure(response, path).await);
     }
     response.json::<T>().await.map_err(|e| e.to_string())
 }
@@ -70,7 +91,7 @@ pub async fn post_json_as<B: Serialize, T: DeserializeOwned>(
 pub async fn delete_as<T: DeserializeOwned>(path: &str) -> Result<T, String> {
     let response = Request::delete(path).send().await.map_err(|e| e.to_string())?;
     if !response.ok() {
-        return Err(format!("HTTP {} sur {path}", response.status()));
+        return Err(failure(response, path).await);
     }
     response.json::<T>().await.map_err(|e| e.to_string())
 }

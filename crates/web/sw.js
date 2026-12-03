@@ -3,7 +3,7 @@
 // hors-ligne, mais servie en réseau d'abord : après un rebuild, le téléphone
 // récupère la nouvelle version dès qu'il revoit le serveur.
 
-const VERSION = "walkman-v2";
+const VERSION = "walkman-v3";
 const SHELL = [
   "/",
   "/index.html",
@@ -11,8 +11,8 @@ const SHELL = [
   "/icon.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
-  "/pkg/walkman_web.js",
-  "/pkg/walkman_web_bg.wasm",
+  "/pkg/walkman-web.js",
+  "/pkg/walkman-web_bg.wasm",
   "/styles/base.css",
   "/styles/theme-cassette.css",
   "/styles/theme-graphite.css",
@@ -29,7 +29,7 @@ self.addEventListener("install", (event) => {
       // Le module WASM importe des snippets dont le nom contient un hash :
       // on les découvre dans le JS pour qu'une première visite suffise hors-ligne.
       try {
-        const source = await (await fetch("/pkg/walkman_web.js")).text();
+        const source = await (await fetch("/pkg/walkman-web.js")).text();
         const imports = [...source.matchAll(/["'](\.\/snippets\/[^"']+)["']/g)].map(
           (match) => new URL(match[1], self.location.origin + "/pkg/").pathname,
         );
